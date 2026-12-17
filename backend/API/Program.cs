@@ -43,7 +43,8 @@ if (string.IsNullOrWhiteSpace(secOpts.JwtSecret) || secOpts.JwtSecret.Length < 3
     throw new InvalidOperationException("Security:JwtSecret debe tener al menos 32 caracteres.");
 
 // Database
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+var connectionString = PostgresConnectionStringHelper.Normalize(
+    builder.Configuration.GetConnectionString("DefaultConnection"));
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
     if (!string.IsNullOrWhiteSpace(connectionString))

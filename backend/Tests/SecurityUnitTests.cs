@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
+using InfrastructureControlCenter.Infrastructure.Persistence;
 using InfrastructureControlCenter.Infrastructure.Security;
 using InfrastructureControlCenter.Security.Services;
+using Npgsql;
 using OtpNet;
 using Xunit;
 
@@ -47,5 +49,24 @@ public sealed class SecurityUnitTests
         Assert.True(svc.VerifyCode(secret, validCode));
         Assert.False(svc.VerifyCode(secret, "000000"));
         Assert.Contains("otpauth://totp/", svc.BuildOtpAuthUri("ICC", "admin@test.local", secret));
+    }
+
+    [Fact]
+    public void PostgresConnectionStringHelper_ShouldNormalizeUriAndPreserveAdoNet()
+    {
+        var uri = "postgresql://neondb_owner:pass%40123@ep-demo.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require";
+        var normalized = PostgresConnectionStringHelper.Normalize(uri);
+        var builder = new NpgsqlConnectionStringBuilder(normalized);
+
+        Assert.Equal("ep-demo.us-east-2.aws.neon.tech", builder.Host);
+        Assert.Equal(5432, builder.Port);
+        Assert.Equal("neondb", builder.Database);
+        Assert.Equal("neondb_owner", builder.Username);
+        Assert.Equal("pass@123", builder.Password);
+        Assert.Equal(SslMode.Require, builder.SslMode);
+        Assert.Equal(ChannelBinding.Require, builder.ChannelBinding);
+
+        var adoNet = "Host=localhost;Port=5432;Database=infracontrol;Username=icc_admin;Password=secret";
+        Assert.Equal(adoNet, PostgresConnectionStringHelper.Normalize(adoNet));
     }
 }

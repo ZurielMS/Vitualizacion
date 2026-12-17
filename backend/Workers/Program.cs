@@ -20,7 +20,8 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-var connStr = builder.Configuration.GetConnectionString("DefaultConnection")
+var connStr = PostgresConnectionStringHelper.Normalize(
+    builder.Configuration.GetConnectionString("DefaultConnection"))
     ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection requerida.");
 
 builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connStr));

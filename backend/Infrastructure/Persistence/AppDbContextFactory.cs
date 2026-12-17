@@ -7,8 +7,9 @@ public sealed class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbConte
 {
     public AppDbContext CreateDbContext(string[] args)
     {
-        var connectionString = Environment.GetEnvironmentVariable("ICC_DESIGN_CONNECTION")
-            ?? "Host=localhost;Port=5432;Database=infracontrol;Username=icc_admin;Password=DesignTimeOnlyPassword";
+        var connectionString = PostgresConnectionStringHelper.Normalize(
+            Environment.GetEnvironmentVariable("ICC_DESIGN_CONNECTION")
+            ?? "Host=localhost;Port=5432;Database=infracontrol;Username=icc_admin;Password=DesignTimeOnlyPassword")!;
 
         var optionsBuilder = new DbContextOptionsBuilder<AppDbContext>();
         optionsBuilder.UseNpgsql(connectionString, npgsql =>
