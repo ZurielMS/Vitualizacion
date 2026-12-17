@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Infrastructure Control Center Agent"
+           Manufacturer="Infrastructure Control Center"
+           Version="1.0.0.0"
+           UpgradeCode="B74A7A68-2C4B-4E91-9A2E-1B0D1D8F1001"
+           Scope="perMachine">
+
+    <MajorUpgrade DowngradeErrorMessage="Ya existe una versión posterior instalada." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="SERVER" Value="https://localhost" />
+    <Property Id="TOKEN" Value="" />
+    <Property Id="AGENTNAME" Value="[ComputerName]" />
+    <Property Id="AGENTGROUP" Value="DEFAULT" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="InfrastructureControlAgent">
+        <Component Id="AgentExecutable" Guid="B74A7A68-2C4B-4E91-9A2E-1B0D1D8F1002">
+          <File Id="AgentExeFile" Source="$(var.PublishDir)\InfrastructureControlAgent.exe" KeyPath="yes" />
+          <ServiceInstall Id="AgentServiceInstall"
+                          Type="ownProcess"
+                          Name="InfrastructureControlAgent"
+                          DisplayName="Infrastructure Control Center Agent"
+                          Description="Agente de monitoreo e inventario 24/7 para Infrastructure Control Center"
+                          Start="auto"
+                          Account="LocalSystem"
+                          ErrorControl="normal"
+                          Arguments="--config &quot;[CommonAppDataFolder]InfrastructureControlAgent\credentials.json&quot;" />
+          <ServiceControl Id="AgentServiceControl"
+                          Name="InfrastructureControlAgent"
+                          Start="install"
+                          Stop="both"
+                          Remove="uninstall"
+                          Wait="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <CustomAction Id="EnrollAgent"
+                  FileRef="AgentExeFile"
+                  ExeCommand="enroll --server &quot;[SERVER]&quot; --token &quot;[TOKEN]&quot; --name &quot;[AGENTNAME]&quot; --group &quot;[AGENTGROUP]&quot;"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="check" />
+
+    <InstallExecuteSequence>
+      <Custom Action="EnrollAgent" Before="StartServices" Condition="NOT Installed AND TOKEN &lt;&gt; &quot;&quot;" />
+    </InstallExecuteSequence>
+
+    <Feature Id="MainFeature" Title="Infrastructure Control Agent" Level="1">
+      <ComponentRef Id="AgentExecutable" />
+    </Feature>
+  </Package>
+</Wix>

@@ -1,0 +1,6 @@
+# Conectores de Infraestructura (`IInfrastructureProvider`)
+- `Azure/`: Fase 4 (Azure Resource Manager + Entra ID)
+- `HyperV/`: Fase 4 (Hyper-V Windows Gateway saliente)
+- `VMware/`: Fase 6 (vSphere API)
+- `Proxmox/`: Fase 6 (Proxmox VE REST API)
+- `Docker/`: Fase 5 (Docker Engine API)

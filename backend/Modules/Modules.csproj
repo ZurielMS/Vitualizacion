@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>InfrastructureControlCenter.Modules</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Application\Application.csproj" />
+    <ProjectReference Include="..\Connectors\Aws\AwsConnector.csproj" />
+    <ProjectReference Include="..\Connectors\Azure\AzureConnector.csproj" />
+    <ProjectReference Include="..\Connectors\Docker\DockerConnector.csproj" />
+    <ProjectReference Include="..\Connectors\HyperV\HyperVConnector.csproj" />
+    <ProjectReference Include="..\Connectors\Kvm\KvmConnector.csproj" />
+    <ProjectReference Include="..\Connectors\Proxmox\ProxmoxConnector.csproj" />
+    <ProjectReference Include="..\Connectors\VMware\VMwareConnector.csproj" />
+    <ProjectReference Include="..\Domain\Domain.csproj" />
+    <ProjectReference Include="..\Infrastructure\Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,42 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+TestResults/
+*.trx
+*.coverage
+
+# Node / Frontend
+node_modules/
+dist/
+.vite/
+coverage/
+
+# Environment & Secrets
+.env
+.env.local
+.env.production
+*.pfx
+*.key
+*.pem
+!infrastructure/nginx/ssl/.gitkeep
+
+# IDE & OS
+.vs/
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Local SQLite dev/test artifacts
+*.db
+*.db-shm
+*.db-wal
+
+# Backups & compiled agent binaries (built in Docker/CI or via scripts/build-agents.ps1)
+database/backups/*.sql
+database/backups/*.sql.gz
+database/backups/*.sha256
+agents/dist/*
+!agents/dist/.gitkeep

@@ -1,0 +1,18 @@
+[Unit]
+Description=Infrastructure Control Center Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=infracontrol
+Group=infracontrol
+ExecStart=/usr/local/bin/infracontrol-agent --config /etc/infracontrol/credentials.json
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/etc/infracontrol /var/log/infracontrol
+
+[Install]
+WantedBy=multi-user.target
