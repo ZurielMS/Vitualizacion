@@ -113,6 +113,16 @@ function OsFleetView({
               header: 'Acciones',
               render: (s) => (
                 <div className="flex flex-wrap items-center gap-2">
+                  {isLinux && (
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/hosts/${s.hostId}?tab=services`)}
+                      className="ic-btn-secondary min-h-[30px] px-2.5 py-1 text-xs"
+                    >
+                      <Terminal className="h-3.5 w-3.5 text-emerald-400" />
+                      systemctl status
+                    </button>
+                  )}
                   <button type="button" onClick={() => navigate(`/hosts/${s.hostId}`)} className="ic-btn-secondary min-h-[30px] px-2.5 py-1 text-xs">
                     Explorar
                     <ChevronRight className="h-3.5 w-3.5" />

@@ -412,6 +412,7 @@ export interface HostDetailDto {
   iisSites: { siteName: string; state: string; physicalPath: string; bindingsJson: string; appPoolName?: string | null; sslExpiresAtUtc?: string | null }[];
   iisPools: { poolName: string; state: string; managedRuntimeVersion?: string | null }[];
   snapshots: { id: string; capturedAtUtc: string; checksumSha256: string }[];
+  systemctlStatusOutput?: string | null;
 }
 
 export type VmPowerState = 0 | 1 | 2 | 3 | 4 | 5; // Unknown, Running, Stopped, Paused, Suspended, Deallocated

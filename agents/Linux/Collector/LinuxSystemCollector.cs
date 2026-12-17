@@ -64,6 +64,7 @@ public static class LinuxSystemCollector
         var nics = CollectNics();
         var primaryIp = nics.FirstOrDefault(n => n.IsUp && !string.IsNullOrEmpty(n.IpAddress))?.IpAddress;
         var services = CollectSystemdServices();
+        var systemctlStatus = CollectSystemctlStatus();
         var packages = CollectPackages();
         var docker = CollectDockerContainers();
 
@@ -85,7 +86,10 @@ public static class LinuxSystemCollector
             services,
             packages,
             apps,
-            docker);
+            docker,
+            null,
+            null,
+            systemctlStatus);
     }
 
     private static AgentOsPayload CollectOs()
@@ -182,12 +186,22 @@ public static class LinuxSystemCollector
         var list = new List<AgentServicePayload>();
         foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
-            var cols = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var cols = line.Split(' ', 5, StringSplitOptions.RemoveEmptyEntries);
             if (cols.Length < 4) continue;
-            list.Add(new AgentServicePayload(cols[0], cols[0], cols[3], cols[1]));
+            var description = cols.Length >= 5 ? cols[4].Trim() : cols[0];
+            list.Add(new AgentServicePayload(cols[0], description, cols[3], cols[1]));
             if (list.Count >= 200) break;
         }
         return list;
+    }
+
+    private static string? CollectSystemctlStatus()
+    {
+        var output = RunShell("systemctl", "status --no-pager --full", allowNonZeroExit: true);
+        if (string.IsNullOrWhiteSpace(output)) return null;
+
+        const int maxLength = 60_000;
+        return output.Length > maxLength ? output[..maxLength] + "\n... [salida truncada a 60 KB]" : output.TrimEnd();
     }
 
     private static IReadOnlyList<AgentPackagePayload> CollectPackages()
@@ -233,7 +247,7 @@ public static class LinuxSystemCollector
         return long.TryParse(digits, out var kb) ? kb : 0;
     }
 
-    private static string? RunShell(string fileName, string args)
+    private static string? RunShell(string fileName, string args, bool allowNonZeroExit = false)
     {
         try
         {
@@ -248,7 +262,7 @@ public static class LinuxSystemCollector
             if (proc is null) return null;
             var output = proc.StandardOutput.ReadToEnd();
             proc.WaitForExit(4000);
-            return proc.ExitCode == 0 ? output : null;
+            return (allowNonZeroExit || proc.ExitCode == 0) ? output : null;
         }
         catch
         {

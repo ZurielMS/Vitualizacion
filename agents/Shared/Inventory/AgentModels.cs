@@ -52,7 +52,8 @@ public sealed record AgentInventoryPayload(
     IReadOnlyList<AgentApplicationPayload> Applications,
     IReadOnlyList<AgentDockerPayload>? DockerContainers = null,
     IReadOnlyList<AgentIisSitePayload>? IisSites = null,
-    IReadOnlyList<AgentIisPoolPayload>? IisPools = null);
+    IReadOnlyList<AgentIisPoolPayload>? IisPools = null,
+    string? SystemctlStatusOutput = null);
 
 public sealed record AgentOsPayload(
     string Family,

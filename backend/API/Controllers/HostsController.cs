@@ -136,6 +136,31 @@ public sealed class HostsController(AppDbContext db, IAuditService auditService,
 
         if (host is null) return NotFound();
 
+        var orderedSnapshots = host.InventorySnapshots
+            .OrderByDescending(s => s.CapturedAtUtc)
+            .Take(10)
+            .ToList();
+
+        string? systemctlStatusOutput = null;
+        var latestSnapshotJson = orderedSnapshots.FirstOrDefault()?.SnapshotJson;
+        if (!string.IsNullOrWhiteSpace(latestSnapshotJson))
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(latestSnapshotJson);
+                if (doc.RootElement.TryGetProperty("SystemctlStatusOutput", out var prop) ||
+                    doc.RootElement.TryGetProperty("systemctlStatusOutput", out prop))
+                {
+                    if (prop.ValueKind == System.Text.Json.JsonValueKind.String)
+                        systemctlStatusOutput = prop.GetString();
+                }
+            }
+            catch
+            {
+                // Ignore malformed historical snapshot JSON
+            }
+        }
+
         return Ok(new HostDetailDto(
             host.Id,
             host.Hostname,
@@ -174,8 +199,8 @@ public sealed class HostsController(AppDbContext db, IAuditService auditService,
             host.DockerContainers.Select(c => new AgentDockerPayload(c.ContainerId, c.Name, c.Image, c.State, c.RestartCount)).ToList(),
             host.IISSites.Select(s => new AgentIisSitePayload(s.SiteName, s.State, s.PhysicalPath, s.BindingsJson, s.AppPoolName, s.SslExpiresAtUtc)).ToList(),
             host.IISApplicationPools.Select(p => new AgentIisPoolPayload(p.PoolName, p.State, p.ManagedRuntimeVersion)).ToList(),
-            host.InventorySnapshots.OrderByDescending(s => s.CapturedAtUtc).Take(10)
-                .Select(s => new InventorySnapshotSummaryDto(s.Id, s.CapturedAtUtc, s.ChecksumSha256)).ToList()));
+            orderedSnapshots.Select(s => new InventorySnapshotSummaryDto(s.Id, s.CapturedAtUtc, s.ChecksumSha256)).ToList(),
+            systemctlStatusOutput));
     }
 
     [HttpPatch("{id:guid}/status")]

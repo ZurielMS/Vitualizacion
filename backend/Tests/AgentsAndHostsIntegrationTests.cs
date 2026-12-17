@@ -80,7 +80,11 @@ public sealed class AgentsAndHostsIntegrationTests
                 [new AgentNicPayload("eth0", "10.0.10.25", "255.255.255.0", "10.0.10.1", "AA:BB:CC:DD:EE:FF", 1000, true)],
                 [new AgentServicePayload("nginx.service", "nginx.service", "running", "enabled")],
                 [new AgentPackagePayload("nginx", "1.24.0", "dpkg")],
-                [new AgentApplicationPayload("Nginx", "1.24.0", "WebServer", "Running")]));
+                [new AgentApplicationPayload("Nginx", "1.24.0", "WebServer", "Running")],
+                null,
+                null,
+                null,
+                "● LNX-PROD-01\n    State: running\n     Jobs: 0 queued\n   Failed: 0 units"));
         invRes.EnsureSuccessStatusCode();
 
         var hostDetail = await adminClient.GetFromJsonAsync<HostDetailDto>($"/api/v1/hosts/{enrolled.HostId}");
@@ -89,6 +93,7 @@ public sealed class AgentsAndHostsIntegrationTests
         Assert.Single(hostDetail.Disks);
         Assert.Single(hostDetail.Services);
         Assert.Single(hostDetail.Snapshots);
+        Assert.Contains("State: running", hostDetail.SystemctlStatusOutput);
 
         // 8. Revoke agent and confirm subsequent heartbeat is rejected
         var revokeRes = await adminClient.PostAsync($"/api/v1/agents/{enrolled.AgentInstallationId}/revoke", null);

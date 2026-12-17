@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -30,6 +30,7 @@ import {
   MetricCard,
   PageHeader,
   ResponsiveTable,
+  SearchBar,
   StatusBadge,
   Tabs,
 } from '../../components/common';
@@ -50,6 +51,7 @@ type TabKey = (typeof TABS)[number]['key'];
 
 export function HostDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { hasPermission } = useAuth();
   const { pushToast } = useToast();
@@ -57,7 +59,11 @@ export function HostDetailPage() {
   const canRestartSvc = hasPermission('services.restart');
   const canUpdate = hasPermission('infrastructure.update');
   const canDelete = hasPermission('infrastructure.delete');
-  const [tab, setTab] = useState<TabKey>('summary');
+  const initialTab = searchParams.get('tab');
+  const validInitialTab = TABS.some((t) => t.key === initialTab) ? (initialTab as TabKey) : 'summary';
+  const [tab, setTab] = useState<TabKey>(validInitialTab);
+  const [svcSearch, setSvcSearch] = useState('');
+  const [svcFilter, setSvcFilter] = useState<'all' | 'active' | 'failed' | 'inactive'>('all');
   const [filePath, setFilePath] = useState('/var/log');
   const [fileFeedback, setFileFeedback] = useState<{ tone: 'info' | 'critical'; msg: string } | null>(null);
   const [confirmToggle, setConfirmToggle] = useState(false);
@@ -123,9 +129,9 @@ export function HostDetailPage() {
   const statusLabel = ['Desconocido', 'En línea', 'Desconectado', 'Advertencia', 'Crítico', 'Deshabilitado'][h.status] ?? 'Desconocido';
   const statusTone = h.status === 1 ? 'success' : h.status === 3 || h.status === 5 ? 'warning' : h.status === 2 || h.status === 4 ? 'danger' : 'neutral';
 
-  const copyUninstall = async (txt: string) => {
+  const copyText = async (txt: string, title = 'Copiado al portapapeles') => {
     await navigator.clipboard.writeText(txt);
-    pushToast({ title: 'Comando de desinstalación copiado', tone: 'success' });
+    pushToast({ title, tone: 'success' });
   };
 
   return (
@@ -168,7 +174,10 @@ export function HostDetailPage() {
 
       <Tabs
         activeKey={tab}
-        onChange={setTab}
+        onChange={(nextTab) => {
+          setTab(nextTab);
+          setSearchParams(nextTab === 'summary' ? {} : { tab: nextTab }, { replace: true });
+        }}
         items={TABS.map((t) => ({ key: t.key, label: t.label }))}
       />
 
@@ -230,31 +239,146 @@ export function HostDetailPage() {
         </DashboardCard>
       )}
 
-      {tab === 'services' && (
-        <DashboardCard title={`Servicios (${h.services.length})`}>
-          {fileFeedback && <div className="mb-3"><AlertCard title="Servicios" message={fileFeedback.msg} severity={fileFeedback.tone} /></div>}
-          <ResponsiveTable
-            data={h.services}
-            keyExtractor={(s) => s.serviceName}
-            columns={[
-              { key: 'name', header: 'Servicio', render: (s) => <span className="font-mono text-xs font-semibold">{s.serviceName}</span> },
-              { key: 'disp', header: 'Descripción', render: (s) => s.displayName },
-              { key: 'start', header: 'Inicio', render: (s) => s.startupType },
-              { key: 'st', header: 'Estado', render: (s) => <StatusBadge label={s.status} tone={s.status.toLowerCase().includes('run') || s.status.toLowerCase().includes('active') ? 'success' : 'neutral'} /> },
-              {
-                key: 'act',
-                header: 'Control',
-                render: (s) => canRestartSvc && (
-                  <button type="button" onClick={() => restartSvcMut.mutate(s.serviceName)} className="ic-btn-secondary min-h-[30px] px-2.5 py-1 text-xs">
-                    <RotateCw className="h-3 w-3" />
-                    Reiniciar
-                  </button>
-                ),
-              },
-            ]}
-          />
-        </DashboardCard>
-      )}
+      {tab === 'services' && (() => {
+        const isLinuxHost =
+          h.operatingSystem?.family?.toLowerCase() === 'linux' ||
+          h.agent?.platform?.toLowerCase() === 'linux' ||
+          Boolean(h.systemctlStatusOutput);
+
+        const activeCount = h.services.filter((s) => {
+          const st = s.status.toLowerCase();
+          return st.includes('run') || st.includes('active') || st.includes('exited');
+        }).length;
+        const failedCount = h.services.filter((s) => s.status.toLowerCase().includes('fail')).length;
+
+        const stateMatch = h.systemctlStatusOutput?.match(/^\s*State:\s*(.+)$/m)?.[1]?.trim();
+        const jobsMatch = h.systemctlStatusOutput?.match(/^\s*Jobs:\s*(.+)$/m)?.[1]?.trim();
+        const failedMatch = h.systemctlStatusOutput?.match(/^\s*Failed:\s*(.+)$/m)?.[1]?.trim();
+
+        const q = svcSearch.trim().toLowerCase();
+        const filteredServices = h.services.filter((s) => {
+          const st = s.status.toLowerCase();
+          if (svcFilter === 'active' && !st.includes('run') && !st.includes('active')) return false;
+          if (svcFilter === 'failed' && !st.includes('fail')) return false;
+          if (svcFilter === 'inactive' && (st.includes('run') || st.includes('active') || st.includes('fail'))) return false;
+          if (q && !s.serviceName.toLowerCase().includes(q) && !s.displayName.toLowerCase().includes(q)) return false;
+          return true;
+        });
+
+        return (
+          <div className="space-y-4">
+            {isLinuxHost && (
+              <DashboardCard
+                title="Salida en vivo: sudo systemctl status"
+                subtitle={
+                  h.snapshots[0]?.capturedAtUtc
+                    ? `Último snapshot systemd UTC: ${new Date(h.snapshots[0].capturedAtUtc).toISOString().replace('T', ' ').slice(0, 19)}`
+                    : 'Recolección automática vía agente Linux cada 5 minutos'
+                }
+                actions={
+                  <div className="flex flex-wrap items-center gap-2">
+                    {stateMatch && (
+                      <StatusBadge
+                        label={`State: ${stateMatch}`}
+                        tone={stateMatch.toLowerCase().includes('running') ? 'success' : stateMatch.toLowerCase().includes('degraded') ? 'warning' : 'info'}
+                      />
+                    )}
+                    {h.systemctlStatusOutput && (
+                      <button
+                        type="button"
+                        onClick={() => void copyText(h.systemctlStatusOutput!, 'Salida systemctl status copiada')}
+                        className="ic-btn-secondary min-h-[30px] px-2.5 py-1 text-xs"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        Copiar salida
+                      </button>
+                    )}
+                  </div>
+                }
+              >
+                <div className="mb-3 grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-3">
+                  <div className="rounded-xl border border-[var(--ic-border)] bg-[var(--ic-surface)]/70 px-3 py-2">
+                    <span className="text-[var(--ic-muted)]">Estado systemd: </span>
+                    <strong className="font-mono text-[var(--ic-text)]">{stateMatch || (failedCount > 0 ? 'degraded' : 'sin captura raw')}</strong>
+                  </div>
+                  <div className="rounded-xl border border-[var(--ic-border)] bg-[var(--ic-surface)]/70 px-3 py-2">
+                    <span className="text-[var(--ic-muted)]">Unidades activas / fallidas: </span>
+                    <strong className="tabular-nums text-emerald-400">{activeCount}</strong>
+                    <span className="text-[var(--ic-muted)]"> / </span>
+                    <strong className={failedCount > 0 ? 'tabular-nums text-rose-400' : 'tabular-nums text-[var(--ic-text)]'}>
+                      {failedMatch || `${failedCount} units`}
+                    </strong>
+                  </div>
+                  <div className="rounded-xl border border-[var(--ic-border)] bg-[var(--ic-surface)]/70 px-3 py-2">
+                    <span className="text-[var(--ic-muted)]">Cola de trabajos (Jobs): </span>
+                    <strong className="font-mono text-[var(--ic-text)]">{jobsMatch || '0 queued'}</strong>
+                  </div>
+                </div>
+
+                {h.systemctlStatusOutput ? (
+                  <pre className="max-h-[420px] overflow-auto rounded-xl border border-[var(--ic-border)] bg-[#080D18] p-3.5 font-mono text-[11px] leading-relaxed text-emerald-200 whitespace-pre">
+                    {h.systemctlStatusOutput}
+                  </pre>
+                ) : (
+                  <AlertCard
+                    severity="info"
+                    title="Snapshot raw de 'systemctl status' pendiente"
+                    message="Este servidor reportó la lista de unidades systemd (abajo), pero aún no envía la salida completa de 'systemctl status' (requiere el agente actualizado o el próximo ciclo de inventario)."
+                  />
+                )}
+              </DashboardCard>
+            )}
+
+            <DashboardCard title={`Servicios y Unidades (${filteredServices.length} de ${h.services.length})`}>
+              {fileFeedback && <div className="mb-3"><AlertCard title="Servicios" message={fileFeedback.msg} severity={fileFeedback.tone} /></div>}
+              <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div className="flex-1">
+                  <SearchBar value={svcSearch} onChange={setSvcSearch} placeholder="Buscar unidad o descripción (ej. infracontrol-agent, nginx, ssh)..." />
+                </div>
+                <select
+                  aria-label="Filtrar estado de servicios"
+                  value={svcFilter}
+                  onChange={(e) => setSvcFilter(e.target.value as 'all' | 'active' | 'failed' | 'inactive')}
+                  className="ic-select sm:w-48"
+                >
+                  <option value="all">Todos los estados</option>
+                  <option value="active">Activos / Running</option>
+                  <option value="failed">Con fallo (Failed)</option>
+                  <option value="inactive">Inactivos / Otros</option>
+                </select>
+              </div>
+              <ResponsiveTable
+                data={filteredServices}
+                keyExtractor={(s) => s.serviceName}
+                columns={[
+                  { key: 'name', header: 'Servicio', render: (s) => <span className="font-mono text-xs font-semibold">{s.serviceName}</span> },
+                  { key: 'disp', header: 'Descripción', render: (s) => s.displayName },
+                  { key: 'start', header: 'Carga / Inicio', render: (s) => s.startupType },
+                  {
+                    key: 'st',
+                    header: 'Estado',
+                    render: (s) => {
+                      const st = s.status.toLowerCase();
+                      const tone = st.includes('run') || st.includes('active') ? 'success' : st.includes('fail') ? 'danger' : 'neutral';
+                      return <StatusBadge label={s.status} tone={tone} />;
+                    },
+                  },
+                  {
+                    key: 'act',
+                    header: 'Control',
+                    render: (s) => canRestartSvc && (
+                      <button type="button" onClick={() => restartSvcMut.mutate(s.serviceName)} className="ic-btn-secondary min-h-[30px] px-2.5 py-1 text-xs">
+                        <RotateCw className="h-3 w-3" />
+                        Reiniciar
+                      </button>
+                    ),
+                  },
+                ]}
+              />
+            </DashboardCard>
+          </div>
+        );
+      })()}
 
       {tab === 'files' && (
         <DashboardCard
@@ -364,7 +488,7 @@ export function HostDetailPage() {
                   <span>Linux (systemd / WSL)</span>
                   <button
                     type="button"
-                    onClick={() => void copyUninstall('sudo systemctl stop infracontrol-agent 2>/dev/null || true; sudo systemctl disable infracontrol-agent 2>/dev/null || true; sudo rm -f /etc/systemd/system/infracontrol-agent.service /usr/local/bin/infracontrol-agent; sudo rm -rf /etc/infracontrol /var/log/infracontrol')}
+                    onClick={() => void copyText('sudo systemctl stop infracontrol-agent 2>/dev/null || true; sudo systemctl disable infracontrol-agent 2>/dev/null || true; sudo rm -f /etc/systemd/system/infracontrol-agent.service /usr/local/bin/infracontrol-agent; sudo rm -rf /etc/infracontrol /var/log/infracontrol', 'Comando de desinstalación copiado')}
                     className="inline-flex items-center gap-1 text-[#60A5FA] hover:underline"
                   >
                     <Copy className="h-3.5 w-3.5" />
@@ -380,7 +504,7 @@ export function HostDetailPage() {
                   <span>Windows Server (PowerShell Administrador)</span>
                   <button
                     type="button"
-                    onClick={() => void copyUninstall('Stop-Service InfrastructureControlAgent -Force -ErrorAction SilentlyContinue; sc.exe delete InfrastructureControlAgent')}
+                    onClick={() => void copyText('Stop-Service InfrastructureControlAgent -Force -ErrorAction SilentlyContinue; sc.exe delete InfrastructureControlAgent', 'Comando de desinstalación copiado')}
                     className="inline-flex items-center gap-1 text-[#60A5FA] hover:underline"
                   >
                     <Copy className="h-3.5 w-3.5" />

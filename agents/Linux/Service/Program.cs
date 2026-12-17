@@ -92,7 +92,7 @@ public sealed class LinuxAgentWorker(
                     config.MetricsIntervalSeconds = hb.MetricsIntervalSeconds;
                 }
 
-                if ((DateTime.UtcNow - lastInventoryAt).TotalMinutes >= 15)
+                if ((DateTime.UtcNow - lastInventoryAt).TotalMinutes >= 5)
                 {
                     var inv = LinuxSystemCollector.CollectFullInventory(config.AgentIdentifier, config.Hostname);
                     if (await client.SendInventoryWithRetryAsync(config, inv, stoppingToken))

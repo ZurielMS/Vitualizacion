@@ -83,7 +83,8 @@ public sealed record AgentInventoryPayload(
     IReadOnlyList<AgentApplicationPayload> Applications,
     IReadOnlyList<AgentDockerPayload>? DockerContainers = null,
     IReadOnlyList<AgentIisSitePayload>? IisSites = null,
-    IReadOnlyList<AgentIisPoolPayload>? IisPools = null);
+    IReadOnlyList<AgentIisPoolPayload>? IisPools = null,
+    string? SystemctlStatusOutput = null);
 
 public sealed record AgentOsPayload(
     string Family,
@@ -228,6 +229,7 @@ public sealed record HostDetailDto(
     IReadOnlyList<AgentDockerPayload> DockerContainers,
     IReadOnlyList<AgentIisSitePayload> IisSites,
     IReadOnlyList<AgentIisPoolPayload> IisPools,
-    IReadOnlyList<InventorySnapshotSummaryDto> Snapshots);
+    IReadOnlyList<InventorySnapshotSummaryDto> Snapshots,
+    string? SystemctlStatusOutput = null);
 
 public sealed record InventorySnapshotSummaryDto(Guid Id, DateTime CapturedAtUtc, string ChecksumSha256);
