@@ -365,6 +365,7 @@ public sealed class AgentManagementService(
     public async Task IngestInventoryAsync(AgentInstallation agent, AgentInventoryPayload payload, CancellationToken ct = default)
     {
         var host = await db.Hosts
+            .AsSplitQuery()
             .Include(h => h.OperatingSystem)
             .Include(h => h.Disks)
             .Include(h => h.NetworkInterfaces)

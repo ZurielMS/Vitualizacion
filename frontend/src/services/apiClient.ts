@@ -8,6 +8,7 @@ export const REFRESH_TOKEN_KEY = 'icc_refresh_token';
 
 export const apiClient = axios.create({
   baseURL,
+  timeout: 25_000,
   headers: {
     'Content-Type': 'application/json',
   },

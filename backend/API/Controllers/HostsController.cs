@@ -123,26 +123,76 @@ public sealed class HostsController(AppDbContext db, IAuditService auditService,
             .Include(h => h.Environment)
             .Include(h => h.OperatingSystem)
             .Include(h => h.AgentInstallation)
-            .Include(h => h.Disks)
-            .Include(h => h.NetworkInterfaces)
-            .Include(h => h.Services)
-            .Include(h => h.InstalledPackages)
-            .Include(h => h.Applications)
-            .Include(h => h.DockerContainers)
-            .Include(h => h.IISSites)
-            .Include(h => h.IISApplicationPools)
-            .Include(h => h.InventorySnapshots)
             .FirstOrDefaultAsync(h => h.Id == id && h.OrganizationId == orgId, ct);
 
         if (host is null) return NotFound();
 
-        var orderedSnapshots = host.InventorySnapshots
+        var disks = await db.Disks
+            .AsNoTracking()
+            .Where(d => d.HostId == host.Id)
+            .Select(d => new AgentDiskPayload(d.Name, d.MountPoint, d.FileSystem, d.DiskType, d.CapacityBytes, d.UsedBytes))
+            .ToListAsync(ct);
+
+        var nics = await db.NetworkInterfaces
+            .AsNoTracking()
+            .Where(n => n.HostId == host.Id)
+            .Select(n => new AgentNicPayload(n.Name, n.IpAddress, n.SubnetMask, n.Gateway, n.MacAddress, n.SpeedMbps, n.IsUp))
+            .ToListAsync(ct);
+
+        var services = await db.Services
+            .AsNoTracking()
+            .Where(s => s.HostId == host.Id)
+            .OrderBy(s => s.ServiceName)
+            .Select(s => new AgentServicePayload(s.ServiceName, s.DisplayName, s.Status, s.StartupType))
+            .ToListAsync(ct);
+
+        var packages = await db.InstalledPackages
+            .AsNoTracking()
+            .Where(p => p.HostId == host.Id)
+            .OrderBy(p => p.Name)
+            .Select(p => new AgentPackagePayload(p.Name, p.Version, p.PublisherOrManager))
+            .ToListAsync(ct);
+
+        var applications = await db.Applications
+            .AsNoTracking()
+            .Where(a => a.HostId == host.Id)
+            .Select(a => new AgentApplicationPayload(a.Name, a.Version, a.Category, a.Status))
+            .ToListAsync(ct);
+
+        var dockerContainers = await db.DockerContainers
+            .AsNoTracking()
+            .Where(c => c.HostId == host.Id)
+            .Select(c => new AgentDockerPayload(c.ContainerId, c.Name, c.Image, c.State, c.RestartCount))
+            .ToListAsync(ct);
+
+        var iisSites = await db.IISSites
+            .AsNoTracking()
+            .Where(s => s.HostId == host.Id)
+            .Select(s => new AgentIisSitePayload(s.SiteName, s.State, s.PhysicalPath, s.BindingsJson, s.AppPoolName, s.SslExpiresAtUtc))
+            .ToListAsync(ct);
+
+        var iisPools = await db.IISApplicationPools
+            .AsNoTracking()
+            .Where(p => p.HostId == host.Id)
+            .Select(p => new AgentIisPoolPayload(p.PoolName, p.State, p.ManagedRuntimeVersion))
+            .ToListAsync(ct);
+
+        var orderedSnapshots = await db.InventorySnapshots
+            .AsNoTracking()
+            .Where(s => s.HostId == host.Id)
             .OrderByDescending(s => s.CapturedAtUtc)
             .Take(10)
-            .ToList();
+            .Select(s => new InventorySnapshotSummaryDto(s.Id, s.CapturedAtUtc, s.ChecksumSha256))
+            .ToListAsync(ct);
 
         string? systemctlStatusOutput = null;
-        var latestSnapshotJson = orderedSnapshots.FirstOrDefault()?.SnapshotJson;
+        var latestSnapshotJson = await db.InventorySnapshots
+            .AsNoTracking()
+            .Where(s => s.HostId == host.Id)
+            .OrderByDescending(s => s.CapturedAtUtc)
+            .Select(s => s.SnapshotJson)
+            .FirstOrDefaultAsync(ct);
+
         if (!string.IsNullOrWhiteSpace(latestSnapshotJson))
         {
             try
@@ -191,15 +241,15 @@ public sealed class HostsController(AppDbContext db, IAuditService auditService,
                 host.AgentInstallation.Status, host.AgentInstallation.HeartbeatIntervalSeconds,
                 host.AgentInstallation.MetricsIntervalSeconds, host.AgentInstallation.LastHeartbeatAtUtc,
                 host.AgentInstallation.LastErrorMessage, host.AgentInstallation.CreatedAtUtc),
-            host.Disks.Select(d => new AgentDiskPayload(d.Name, d.MountPoint, d.FileSystem, d.DiskType, d.CapacityBytes, d.UsedBytes)).ToList(),
-            host.NetworkInterfaces.Select(n => new AgentNicPayload(n.Name, n.IpAddress, n.SubnetMask, n.Gateway, n.MacAddress, n.SpeedMbps, n.IsUp)).ToList(),
-            host.Services.OrderBy(s => s.ServiceName).Select(s => new AgentServicePayload(s.ServiceName, s.DisplayName, s.Status, s.StartupType)).ToList(),
-            host.InstalledPackages.OrderBy(p => p.Name).Select(p => new AgentPackagePayload(p.Name, p.Version, p.PublisherOrManager)).ToList(),
-            host.Applications.Select(a => new AgentApplicationPayload(a.Name, a.Version, a.Category, a.Status)).ToList(),
-            host.DockerContainers.Select(c => new AgentDockerPayload(c.ContainerId, c.Name, c.Image, c.State, c.RestartCount)).ToList(),
-            host.IISSites.Select(s => new AgentIisSitePayload(s.SiteName, s.State, s.PhysicalPath, s.BindingsJson, s.AppPoolName, s.SslExpiresAtUtc)).ToList(),
-            host.IISApplicationPools.Select(p => new AgentIisPoolPayload(p.PoolName, p.State, p.ManagedRuntimeVersion)).ToList(),
-            orderedSnapshots.Select(s => new InventorySnapshotSummaryDto(s.Id, s.CapturedAtUtc, s.ChecksumSha256)).ToList(),
+            disks,
+            nics,
+            services,
+            packages,
+            applications,
+            dockerContainers,
+            iisSites,
+            iisPools,
+            orderedSnapshots,
             systemctlStatusOutput));
     }
 
