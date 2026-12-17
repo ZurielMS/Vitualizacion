@@ -111,11 +111,18 @@ export function AgentsPage() {
   const [tokenSearch, setTokenSearch] = useState('');
   const [tokenStateFilter, setTokenStateFilter] = useState('');
 
+  const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+  const defaultServerUrl = apiBaseUrl || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+
   const [wizardOpen, setWizardOpen] = useState(false);
   const [platform, setPlatform] = useState<'linux' | 'windows'>('linux');
   const [serverUrl, setServerUrl] = useState(() => {
     if (typeof window === 'undefined') return 'http://localhost';
-    return localStorage.getItem('icc_agent_server_url') || window.location.origin;
+    const saved = localStorage.getItem('icc_agent_server_url');
+    if (saved && !(apiBaseUrl && saved.replace(/\/+$/, '') === window.location.origin && apiBaseUrl !== window.location.origin)) {
+      return saved;
+    }
+    return defaultServerUrl;
   });
   const [projectId, setProjectId] = useState('');
   const [environmentId, setEnvironmentId] = useState('');
@@ -258,8 +265,13 @@ export function AgentsPage() {
     setTimeout(() => setCopiedKey(null), 2000);
   };
 
-  const rawServerUrl = (serverUrl.trim() || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost')).replace(/\/+$/, '');
+  const rawServerUrl = (serverUrl.trim() || defaultServerUrl).replace(/\/+$/, '');
   const effectiveServerUrl = /^https?:\/\//i.test(rawServerUrl) ? rawServerUrl : `http://${rawServerUrl}`;
+  const isFrontendOriginMismatch =
+    Boolean(apiBaseUrl) &&
+    typeof window !== 'undefined' &&
+    effectiveServerUrl.replace(/\/+$/, '') === window.location.origin &&
+    apiBaseUrl !== window.location.origin;
 
   const downloadPrefilledLinuxScript = async (dto: AgentTokenCreatedDto) => {
     setDownloadingSh(true);
@@ -335,11 +347,11 @@ export function AgentsPage() {
         description="Instaladores propios Linux y Windows, tokens temporales de un solo uso con renovación segura y telemetría 24/7."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <a href="/install/linux.sh" download="linux.sh" className="ic-btn-secondary">
+            <a href={`${apiBaseUrl}/install/linux.sh`} download="linux.sh" className="ic-btn-secondary">
               <Download className="h-3.5 w-3.5 text-[#60A5FA]" />
               linux.sh
             </a>
-            <a href="/install/windows.ps1" download="windows.ps1" className="ic-btn-secondary">
+            <a href={`${apiBaseUrl}/install/windows.ps1`} download="windows.ps1" className="ic-btn-secondary">
               <Download className="h-3.5 w-3.5 text-[#60A5FA]" />
               windows.ps1
             </a>
@@ -793,7 +805,13 @@ export function AgentsPage() {
             <p>• <strong>VM en Azure / Nube:</strong> escribe la IP pública de tu servidor InfraControl (con puerto <code className="text-[#60A5FA]">80</code> reenviado en tu router si es residencial), la IP VPN NetBird (ej. <code className="text-[#60A5FA]">100.65.129.63</code>) o tu dominio/túnel.</p>
           </div>
 
-          {/\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(effectiveServerUrl) ? (
+          {isFrontendOriginMismatch ? (
+            <AlertCard
+              severity="warning"
+              title="Estás usando la URL del Frontend en lugar del Backend API"
+              message={`El sitio estático (${window.location.origin}) no entrega el binario del agente y devolvería HTML. Cambia este campo a la URL de tu backend (${apiBaseUrl}).`}
+            />
+          ) : /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(effectiveServerUrl) ? (
             <AlertCard
               severity="warning"
               title="URL configurada con localhost"
@@ -867,7 +885,7 @@ export function AgentsPage() {
                             <Download className="h-3.5 w-3.5" />
                             {downloadingSh ? 'Preparando...' : `Descargar ${prefilledFileName}`}
                           </button>
-                          <a href="/install/linux.sh" download="linux.sh" className="ic-btn-secondary min-h-[34px] px-3 py-1 text-xs">
+                          <a href={`${apiBaseUrl}/install/linux.sh`} download="linux.sh" className="ic-btn-secondary min-h-[34px] px-3 py-1 text-xs">
                             <Download className="h-3.5 w-3.5 text-[#60A5FA]" />
                             linux.sh base
                           </a>
@@ -912,7 +930,7 @@ export function AgentsPage() {
                   <>
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--ic-border)] bg-[var(--ic-surface)] p-3">
                       <span className="text-xs text-[var(--ic-muted)]">Descarga directa del instalador oficial:</span>
-                      <a href="/install/windows.ps1" download="windows.ps1" className="ic-btn-secondary min-h-[32px] px-3 py-1 text-xs">
+                      <a href={`${apiBaseUrl}/install/windows.ps1`} download="windows.ps1" className="ic-btn-secondary min-h-[32px] px-3 py-1 text-xs">
                         <Download className="h-3.5 w-3.5 text-[#60A5FA]" />
                         Descargar windows.ps1
                       </a>

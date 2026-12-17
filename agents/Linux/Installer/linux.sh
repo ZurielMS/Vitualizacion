@@ -76,13 +76,18 @@ for cmd in curl sha256sum; do
 done
 
 echo "[4/15] Verificando conectividad con ${SERVER_URL}..."
-if ! curl -fsSL --connect-timeout 8 --max-time 20 "${SERVER_URL}/health" >/dev/null; then
+HEALTH_BODY="$(curl -fsSL --connect-timeout 8 --max-time 25 "${SERVER_URL}/health" || true)"
+if [[ -z "$HEALTH_BODY" ]]; then
   echo "[ERROR] No se pudo conectar con ${SERVER_URL}/health" >&2
   echo "        Verifica:" >&2
-  echo "        1) Que la URL apunte al servidor donde corre InfraControl (NO a la IP de esta VM ni a localhost si es remota)." >&2
-  echo "           - Si recibiste error 404, esa IP/puerto responde otro Nginx/web (o esta misma VM), no InfraControl." >&2
-  echo "           - Si esta VM está en Azure/Nube y tu InfraControl en tu PC, usa VPN (ej. NetBird), un túnel (cloudflared) o un dominio público." >&2
+  echo "        1) Que la URL apunte al BACKEND de InfraControl (NO a la URL del Frontend SPA ni a localhost si es remota)." >&2
+  echo "           - Si esta VM está en Azure/Nube y tu InfraControl en tu PC, usa VPN (ej. NetBird), túnel (cloudflared) o Render." >&2
   echo "        2) Que el puerto HTTP (80) / HTTPS (443) esté permitido en el Firewall del servidor anfitrión." >&2
+  exit 1
+fi
+if echo "$HEALTH_BODY" | grep -qiE '<!doctype|<html'; then
+  echo "[ERROR] ${SERVER_URL}/health devolvió HTML en lugar del API JSON." >&2
+  echo "        Probablemente pusiste la URL del Frontend (ej. icc-frontend-*.onrender.com) en vez de la URL del Backend (ej. icc-backend-*.onrender.com)." >&2
   exit 1
 fi
 
@@ -91,9 +96,14 @@ TMP_BIN="$(mktemp)"
 HDR_FILE="$(mktemp)"
 trap 'rm -f "$TMP_BIN" "$HDR_FILE"' EXIT
 
-curl -fSL --connect-timeout 10 --max-time 120 -D "$HDR_FILE" "${SERVER_URL}/api/v1/agents/binaries/linux/${ARCH}" -o "$TMP_BIN"
+curl -fSL --connect-timeout 10 --max-time 180 -D "$HDR_FILE" "${SERVER_URL}/api/v1/agents/binaries/linux/${ARCH}" -o "$TMP_BIN"
 
-echo "[6/15] Validando integridad SHA-256..."
+echo "[6/15] Validando formato ELF e integridad SHA-256..."
+if grep -qiE '<!doctype|<html' "$TMP_BIN" 2>/dev/null || ! head -c 4 "$TMP_BIN" | grep -q $'\x7fELF'; then
+  echo "[ERROR] El archivo descargado desde ${SERVER_URL}/api/v1/agents/binaries/linux/${ARCH} no es un binario Linux ELF válido." >&2
+  echo "        Asegúrate de usar la URL del BACKEND (ej. https://icc-backend-xxxx.onrender.com), no la del Frontend." >&2
+  exit 1
+fi
 EXPECTED_SHA="$(grep -i '^X-Checksum-Sha256:' "$HDR_FILE" | awk '{print $2}' | tr -d '\r\n' || true)"
 ACTUAL_SHA="$(sha256sum "$TMP_BIN" | awk '{print $1}')"
 if [[ -n "$EXPECTED_SHA" && "$EXPECTED_SHA" != "$ACTUAL_SHA" ]]; then

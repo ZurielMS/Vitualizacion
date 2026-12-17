@@ -33,7 +33,13 @@ $ConfigPath = Join-Path $DataDir "credentials.json"
 $Arch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [System.Runtime.InteropServices.Architecture]::Arm64) { "arm64" } else { "x64" }
 
 Write-Host "[1/7] Verificando conectividad con $ServerUrl..." -ForegroundColor Cyan
-$health = Invoke-RestMethod -Uri "$ServerUrl/health" -TimeoutSec 15
+$health = Invoke-RestMethod -Uri "$ServerUrl/health" -TimeoutSec 20
+if ($health -is [string] -and $health -match '<!doctype|<html') {
+    throw "La URL '$ServerUrl' devolvió HTML (probablemente la URL del Frontend SPA) en lugar del Backend API."
+}
+if (-not $health.status) {
+    throw "Respuesta inválida desde '$ServerUrl/health'. Verifica que sea la URL del Backend de InfraControl."
+}
 if ($health.status -ne "Healthy") {
     Write-Warning "El servidor respondió estado: $($health.status)"
 }
