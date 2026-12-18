@@ -99,10 +99,17 @@ trap 'rm -f "$TMP_BIN" "$HDR_FILE"' EXIT
 curl -fSL --connect-timeout 10 --max-time 180 -D "$HDR_FILE" "${SERVER_URL}/api/v1/agents/binaries/linux/${ARCH}" -o "$TMP_BIN"
 
 echo "[6/15] Validando formato ELF e integridad SHA-256..."
-if grep -qiE '<!doctype|<html' "$TMP_BIN" 2>/dev/null || ! head -c 4 "$TMP_BIN" | grep -q $'\x7fELF'; then
-  echo "[ERROR] El archivo descargado desde ${SERVER_URL}/api/v1/agents/binaries/linux/${ARCH} no es un binario Linux ELF válido." >&2
+if head -c 512 "$TMP_BIN" | tr -d '\0' | grep -qiE '<!doctype|<html'; then
+  echo "[ERROR] El archivo descargado desde ${SERVER_URL}/api/v1/agents/binaries/linux/${ARCH} es HTML, no un binario Linux." >&2
   echo "        Asegúrate de usar la URL del BACKEND (ej. https://icc-backend-xxxx.onrender.com), no la del Frontend." >&2
   exit 1
+fi
+if command -v od >/dev/null 2>&1; then
+  ELF_MAGIC="$(od -An -tx1 -N4 "$TMP_BIN" | tr -d ' \r\n')"
+  if [[ "$ELF_MAGIC" != "7f454c46" ]]; then
+    echo "[ERROR] El archivo descargado desde ${SERVER_URL}/api/v1/agents/binaries/linux/${ARCH} no es un binario Linux ELF válido (cabecera: ${ELF_MAGIC:-desconocida})." >&2
+    exit 1
+  fi
 fi
 EXPECTED_SHA="$(grep -i '^X-Checksum-Sha256:' "$HDR_FILE" | awk '{print $2}' | tr -d '\r\n' || true)"
 ACTUAL_SHA="$(sha256sum "$TMP_BIN" | awk '{print $1}')"
